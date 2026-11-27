@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taza Aua — прогноз смога для городов Казахстана</title>
+<meta name="description" content="Taza Aua предупреждает о смоге за 1–5 дней: открытые данные, ML и уведомления в Telegram. Команда Promotheus.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@1,500;1,600&display=swap" rel="stylesheet">
+<style>
+:root{--primary:#286FEC;--secondary:#749AE8;--ink:#0b1220;--gray:#5b6474;--line:#e6eaf2}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:#fff;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.pf{font-family:'Playfair Display',Georgia,serif;font-style:italic;font-weight:500}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+/* navbar */
+nav{position:fixed;top:0;left:0;right:0;z-index:50;padding:16px}
+.navin{max-width:1024px;margin:0 auto;background:#fff;border-radius:999px;box-shadow:0 2px 12px rgba(16,40,90,.08);padding:8px 8px 8px 24px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.logo b{color:var(--primary);font-weight:700}
+.links{display:flex;gap:22px;font-size:14px;color:#475569}
+.links a:hover{color:var(--primary)}
+.btn{display:inline-block;padding:12px 18px;border-radius:999px;font-size:14px;font-weight:500;transition:opacity .2s}
+.btn:hover{opacity:.9}
+.btn.primary{background:var(--primary);color:#fff}
+.btn.white{background:#fff;color:var(--ink)}
+.btn.ghost{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.5)}
+/* hero */
+.hero{position:relative;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:120px 20px 80px;background:linear-gradient(180deg,#145CE0 0%,#3F82EA 30%,#7AA7EF 58%,#B9CFF6 80%,#fff 100%);overflow:hidden}
+.hero-in{max-width:880px;color:#fff;display:flex;flex-direction:column;align-items:center;gap:18px;animation:up .6s ease-out both}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.tagpill{background:#fff;color:var(--ink);border-radius:999px;padding:8px 16px;font-size:14px;display:flex;gap:8px;align-items:center}
+.tagpill span{color:var(--primary)}
+h1{font-size:clamp(34px,6vw,64px);line-height:1.08;letter-spacing:-.02em;margin:0;font-weight:600}
+.hero p.lead{font-size:17px;line-height:1.6;max-width:600px;margin:0;color:rgba(255,255,255,.92)}
+.ctas{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.live{margin-top:18px;background:#fff;color:var(--ink);border-radius:20px;box-shadow:0 20px 50px rgba(20,60,140,.18);padding:18px;width:min(760px,100%);text-align:left}
+.live-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--gray);margin-bottom:12px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.chip{border:1px solid var(--line);border-radius:14px;padding:14px}
+.chip .c{font-size:13px;color:var(--gray)}
+.chip .v{font-size:30px;font-weight:700;margin:4px 0 2px}
+.chip .s{font-size:12px;font-weight:600}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:-10px auto 0;max-width:1120px;padding:0 24px}
+.stat{text-align:center;padding:18px 8px}
+.stat b{display:block;font-size:40px;font-weight:700;color:var(--primary);letter-spacing:-.02em}
+.stat span{font-size:14px;color:var(--gray)}
+/* sections */
+section{padding:80px 0}
+.sh{text-align:center;max-width:720px;margin:0 auto 48px}
+.sh h2{font-size:clamp(28px,4vw,44px);font-weight:600;letter-spacing:-.02em;margin:0;line-height:1.15}
+.sh p{color:var(--gray);margin:12px 0 0;font-size:16px;line-height:1.6}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+.card{border:1px solid var(--line);border-radius:22px;padding:28px;background:#fff}
+.card.blue{background:var(--primary);color:#fff;border-color:var(--primary)}
+.card.blue p{color:rgba(255,255,255,.82)}
+.card.dark{background:#0b1220;color:#fff;border-color:#0b1220}
+.card.dark p{color:#9aa4b5}
+.card .k{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.card h3{font-size:21px;margin:14px 0 6px}
+.card p{margin:0;color:var(--gray);font-size:14px;line-height:1.6}
+.process{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.step{position:relative;overflow:hidden;border-radius:20px;border:1px solid #dbe6fb;background:linear-gradient(135deg,#eef4ff,#fff 50%,#e3edff);padding:28px;min-height:240px;display:flex;flex-direction:column;justify-content:space-between}
+.step small{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}
+.step h3{font-size:22px;margin:0 0 8px}
+.step p{margin:0;font-size:14px;color:var(--gray);line-height:1.6;max-width:280px;position:relative;z-index:1}
+.step .bg{position:absolute;right:-6px;bottom:-24px;font-size:140px;font-weight:700;color:rgba(40,111,236,.09);line-height:1}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:14px 16px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;font-weight:600}
+td.hl{color:var(--primary);font-weight:700}
+.faq{max-width:760px;margin:0 auto;display:grid;gap:14px}
+details{border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.03)}
+summary{cursor:pointer;font-weight:500;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary i{flex:none;width:34px;height:34px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;font-style:normal;font-size:20px;transition:transform .2s}
+details[open] summary i{transform:rotate(45deg)}
+details p{color:var(--gray);font-size:14px;line-height:1.7;margin:12px 0 0}
+.cta{margin:0 24px;border-radius:28px;background:linear-gradient(160deg,#145CE0,#5C93EE 60%,#9FBDF3);color:#fff;text-align:center;padding:80px 24px}
+.cta h2{font-size:clamp(28px,4vw,46px);margin:0;font-weight:600;letter-spacing:-.02em}
+.cta p{color:rgba(255,255,255,.85);max-width:560px;margin:14px auto 26px;line-height:1.6}
+footer{padding:48px 0;color:var(--gray);font-size:14px}
+.foot{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;align-items:center}
+@media(max-width:860px){.links{display:none}.grid,.process{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.chips{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav><div class="navin">
+<a class="logo" href="#top"><svg width="30" height="30" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="84" fill="none" stroke="#286FEC" stroke-width="14"/><path d="M44 82 C70 64,96 100,122 82 S158 72,160 76" fill="none" stroke="#0b1220" stroke-width="14" stroke-linecap="round"/><path d="M44 116 C70 98,96 134,122 116 S150 106,158 110" fill="none" stroke="#286FEC" stroke-width="14" stroke-linecap="round"/></svg>Taza <b>Aua</b></a>
+<div class="links"><a href="#features">Возможности</a><a href="#how">Как работает</a><a href="#ml">ML</a><a href="#faq">Вопросы</a></div>
+<a class="btn primary" href="app.html">Открыть прогноз</a>
+</div></nav>
+
+<header class="hero" id="top"><div class="hero-in">
+<div class="tagpill">✦ <span class="pf">Прогноз смога <span>для 18 городов Казахстана</span></span></div>
+<h1>Узнавайте о смоге<br><span class="pf">до того, как он придёт</span></h1>
+<p class="lead">Taza Aua предсказывает риск смога на 1–5 дней вперёд по открытым данным Copernicus и ML-модели. Без датчиков, с уведомлениями в Telegram, на русском и казахском.</p>
+<div class="ctas"><a class="btn white" href="app.html">Смотреть прогноз сейчас</a><a class="btn ghost" href="#how">Как это работает</a></div>
+<div class="live" aria-live="polite">
+<div class="live-h"><span><span class="dot"></span>Прямо сейчас · PM2.5, мкг/м³</span><span id="liveTime">загрузка…</span></div>
+<div class="chips" id="chips">
+<div class="chip"><div class="c">Алматы</div><div class="v">—</div><div class="s">&nbsp;</div></div>
+<div class="chip"><div class="c">Астана</div><div class="v">—</div><div class="s">&nbsp;</div></div>
+<div class="chip"><div class="c">Караганда</div><div class="v">—</div><div class="s">&nbsp;</div></div>
+</div>
+</div>
+</div></header>
+
+<div class="stats">
+<div class="stat"><b>18</b><span>городов на карте</span></div>
+<div class="stat"><b>5 дней</b><span>горизонт прогноза</span></div>
+<div class="stat"><b>−30%</b><span>ошибка ML против среднего</span></div>
+<div class="stat"><b>0</b><span>своих датчиков</span></div>
+</div>
+
+<section id="problem"><div class="wrap">
+<div class="sh"><h2>Зимой воздух в Алматы <span class="pf">в 6 раз</span> грязнее нормы ВОЗ</h2>
+<p>Угольные ТЭЦ, печи в частном секторе, инверсия и штиль запирают дым над городом. Карты датчиков показывают, что происходит сейчас, а людям нужно знать, что будет завтра.</p></div>
+<div class="grid">
+<div class="card blue"><div class="k">62,4</div><h3>мкг/м³ в декабре</h3><p>Средний PM2.5 в Алматы в декабре, пиковый день — 145 мкг/м³ (Almaty Air Initiative).</p></div>
+<div class="card dark"><div class="k">≈2 800</div><h3>смертей в год</h3><p>Связаны с PM2.5 в Алматы и Астане — оценка Environ. Sci.: Adv., 2026, за 2022–2024 гг.</p></div>
+</div>
+</div></section>
+
+<section id="features" style="padding-top:0"><div class="wrap">
+<div class="sh"><h2>Всё, чтобы <span class="pf">подготовиться заранее</span></h2><p>Четыре инструмента в одном сервисе.</p></div>
+<div class="grid">
+<div class="card"><div class="k" style="color:var(--primary)">01</div><h3>Карта 18 городов</h3><p>PM2.5 сейчас, цветовая шкала EPA и рейтинг городов на ближайшие 24 часа.</p></div>
+<div class="card"><div class="k" style="color:var(--primary)">02</div><h3>Риск смога 0–100</h3><p>Прогноз на 5 дней: уровень PM2.5 плюс условия застоя — слой перемешивания, ветер, инверсия, отопление.</p></div>
+<div class="card"><div class="k" style="color:var(--primary)">03</div><h3>Уведомления</h3><p>Telegram-бот и браузер предупредят заранее, когда риск в вашем городе превысит порог.</p></div>
+<div class="card"><div class="k" style="color:var(--primary)">04</div><h3>Сообщения жителей</h3><p>Отметки дыма от печей, ТЭЦ и сжигания мусора на карте с выгрузкой CSV для акимата.</p></div>
+</div>
+</div></section>
+
+<section id="how" style="background:#f7f9fd"><div class="wrap">
+<div class="sh"><h2>Как это <span class="pf">работает</span></h2><p>Открытые данные → ML → предупреждение. Обновление каждые 30 минут.</p></div>
+<div class="process">
+<div class="step"><small>Шаг 01</small><div><h3>Данные</h3><p>Прогноз загрязнения CAMS (Copernicus) и метеопрогноз Open-Meteo для 18 городов — без ключей и датчиков.</p></div><span class="bg">01</span></div>
+<div class="step"><small>Шаг 02</small><div><h3>ML-модель</h3><p>Обучена на 76 тыс. часов 2024–2026 годов и уточняет PM2.5 по признакам застоя воздуха.</p></div><span class="bg">02</span></div>
+<div class="step"><small>Шаг 03</small><div><h3>Сигнал</h3><p>Индекс риска 0–100, порог пользователя и push в Telegram, пока ещё можно закрыть окна и перенести спорт.</p></div><span class="bg">03</span></div>
+</div>
+</div></section>
+
+<section id="ml"><div class="wrap">
+<div class="sh"><h2>Модель, которая <span class="pf">понимает погоду</span></h2><p>Проверка по времени: обучение на прошлом, тест на последних 20% периода. Алматы, Астана, Караганда.</p></div>
+<div class="card" style="padding:8px 8px 0">
+<table>
+<tr><th>Модель</th><th>MAE, мкг/м³</th><th>R²</th></tr>
+<tr><td>Без модели (среднее)</td><td>6,69</td><td>−0,07</td></tr>
+<tr><td><b>Taza Aua · Ridge (на сайте)</b></td><td class="hl">4,71</td><td class="hl">0,39</td></tr>
+<tr><td>Gradient Boosting</td><td>4,18</td><td>0,49</td></tr>
+</table>
+<p style="padding:14px 16px;color:var(--gray);font-size:13px;margin:0">Главные факторы: ветер, высота слоя перемешивания, температура, инверсия, отопительный сезон. Следующий шаг — дообучение на наземных датчиках OpenAQ.</p>
+</div>
+</div></section>
+
+<section id="faq" style="padding-top:0"><div class="wrap">
+<div class="sh"><h2>Частые <span class="pf">вопросы</span></h2></div>
+<div class="faq">
+<details><summary>Откуда данные, если нет датчиков?<i>+</i></summary><p>Мы берём открытый прогноз загрязнения CAMS от Copernicus и метеопрогноз через Open-Meteo. Это глобальные модели, поэтому мы уточняем их своей ML-моделью под зимний застой воздуха в казахстанских городах.</p></details>
+<details><summary>Чем Taza Aua отличается от карт качества воздуха?<i>+</i></summary><p>Карты показывают текущее загрязнение. Taza Aua прогнозирует риск смога на 1–5 дней и заранее присылает предупреждение, а также работает в городах, где почти нет датчиков.</p></details>
+<details><summary>Что такое индекс риска смога?<i>+</i></summary><p>Число от 0 до 100: 60% — прогноз уровня PM2.5, 40% — условия застоя воздуха. Для каждого уровня есть понятный совет: от «можно гулять» до «респиратор N95 на улице».</p></details>
+<details><summary>Что будет, если на площадке пропадёт интернет?<i>+</i></summary><p>Сайт сохраняет последний прогноз в браузере и покажет его с пометкой времени. Если сохранённых данных нет, включится демо-режим.</p></details>
+</div>
+</div></section>
+
+<div class="cta">
+<h2>Дышите <span class="pf">спокойно</span></h2>
+<p>Откройте прогноз для своего города и включите уведомления — мы предупредим о смоге заранее.</p>
+<a class="btn white" href="app.html">Открыть прогноз</a>
+</div>
+
+<footer><div class="wrap foot">
+<a class="logo" href="#top">Taza <b>Aua</b></a>
+<span>Команда Promotheus · 2026 · Данные: Copernicus CAMS, Open-Meteo, OpenStreetMap</span>
+</div></footer>
+
+<script>
+(async()=>{
+const C=[['Алматы',43.238,76.889],['Астана',51.169,71.449],['Караганда',49.806,73.085]];
+const lv=v=>v<=9?['Хорошо','#16a34a']:v<=35.4?['Умеренно','#ca8a04']:v<=55.4?['Вредно для чувствительных','#ea580c']:['Вредно','#dc2626'];
+try{
+const u='https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+C.map(c=>c[1])+'&longitude='+C.map(c=>c[2])+'&current=pm2_5&timezone=auto';
+let d=await (await fetch(u)).json(); if(!Array.isArray(d)) d=[d];
+const box=document.getElementById('chips');
+box.innerHTML=C.map((c,i)=>{const v=d[i].current.pm2_5,[t,col]=lv(v);return `<div class="chip"><div class="c">${c[0]}</div><div class="v" style="color:${col}">${Math.round(v)}</div><div class="s" style="color:${col}">${t}</div></div>`}).join('');
+document.getElementById('liveTime').textContent='обновлено '+new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+}catch(e){document.getElementById('liveTime').textContent='нет связи — откройте полный прогноз';}
+})();
+</script>
+</body>
+</html>

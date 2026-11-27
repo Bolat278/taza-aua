@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taza Aua — прогноз смога в Казахстане</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/chart.umd.js"></script>
+<script src="model.js"></script>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#171e26; --panel2:#1e2731; --line:#2a3542;
+    --text:#e6edf3; --muted:#8b98a5; --accent:#2ec4b6;
+    --good:#2fbf71; --mod:#e9c46a; --usg:#f4a261; --bad:#e76f51; --vbad:#b5179e; --haz:#7b2cbf;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,Segoe UI,system-ui,sans-serif;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:20px;margin:0;letter-spacing:.3px}
+  header h1 span{color:var(--accent)}
+  header .sub{color:var(--muted);font-size:13px}
+  header .spacer{flex:1}
+  button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#04201d;border-color:var(--accent);font-weight:600}
+  .banner{display:none;background:#3a2f12;color:#f6d27a;padding:8px 24px;font-size:13px;border-bottom:1px solid #5a4818}
+  main{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;padding:16px 24px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{font-size:15px;margin:0 0 12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+  #map{height:470px;border-radius:10px}
+  .now{display:flex;gap:16px;align-items:center}
+  .bigval{font-size:54px;font-weight:700;line-height:1}
+  .unit{font-size:14px;color:var(--muted)}
+  .pill{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;color:#111}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+  .mini{background:var(--panel2);border-radius:10px;padding:8px 10px}
+  .mini b{display:block;font-size:17px}
+  .mini small{color:var(--muted);font-size:11px}
+  .days{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .day{background:var(--panel2);border-radius:10px;padding:10px;text-align:center;border-top:4px solid var(--line)}
+  .day .d{font-size:12px;color:var(--muted)}
+  .day .r{font-size:26px;font-weight:700;margin:4px 0}
+  .day .n{font-size:11px;color:var(--muted);min-height:28px}
+  .full{grid-column:1/-1}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  tr.click{cursor:pointer} tr.click:hover{background:var(--panel2)}
+  .bar{height:8px;border-radius:4px;background:var(--panel2);overflow:hidden;min-width:80px}
+  .bar i{display:block;height:100%}
+  ul.rec{margin:0;padding-left:18px;line-height:1.7}
+  .muted{color:var(--muted);font-size:13px}
+  .toast{position:fixed;right:20px;bottom:20px;background:var(--panel2);border:1px solid var(--accent);padding:14px 16px;border-radius:12px;max-width:340px;display:none;z-index:9999;box-shadow:0 8px 30px #0008}
+  .legend{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:11px}
+  .legend span{padding:2px 6px;border-radius:5px;color:#111}
+  .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text)}
+  .leaflet-popup-content select,.leaflet-popup-content input{width:100%;margin:4px 0}
+  .dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
+  .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  @media(max-width:950px){main{grid-template-columns:1fr}.grid4{grid-template-columns:repeat(2,1fr)}.days{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Taza <span>Aua</span></h1>
+    <div class="sub" data-i18n="tagline">Прогноз смога и качества воздуха в городах Казахстана</div>
+  </div>
+  <div class="spacer"></div>
+  <span class="tag" id="modelTag">ML</span>
+  <span class="muted" id="updated"></span>
+  <button id="refreshBtn" data-i18n="refresh">Обновить</button>
+  <button id="langBtn">ҚАЗ</button>
+</header>
+<div class="banner" id="banner"></div>
+
+<main>
+  <section class="card">
+    <h2 data-i18n="mapTitle">Карта: PM2.5 сейчас</h2>
+    <div id="map"></div>
+    <div class="legend" id="legend"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="reportBtn" data-i18n="report">Сообщить о дыме</button>
+      <span class="muted" id="reportHint"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span data-i18n="now">Сейчас</span> · <span id="cityName"></span></h2>
+    <div class="now">
+      <div>
+        <div class="bigval" id="nowPm">—</div>
+        <div class="unit">PM2.5, мкг/м³</div>
+      </div>
+      <div>
+        <div><span class="pill" id="nowCat">—</span></div>
+        <div class="muted" style="margin-top:8px"><span data-i18n="riskNow">Риск смога</span>: <b id="nowRisk">—</b>/100</div>
+        <div class="muted" id="nowWho"></div>
+      </div>
+    </div>
+    <div class="grid4">
+      <div class="mini"><small data-i18n="wind">Ветер</small><b id="mWind">—</b></div>
+      <div class="mini"><small data-i18n="blh">Слой перемешивания</small><b id="mBlh">—</b></div>
+      <div class="mini"><small data-i18n="inv">Инверсия</small><b id="mInv">—</b></div>
+      <div class="mini"><small>NO₂ / SO₂</small><b id="mGas">—</b></div>
+    </div>
+    <h2 style="margin-top:18px" data-i18n="recTitle">Что делать</h2>
+    <ul class="rec" id="recs"></ul>
+  </section>
+
+  <section class="card full">
+    <h2 data-i18n="daysTitle">Риск смога на 5 дней</h2>
+    <div class="days" id="days"></div>
+  </section>
+
+  <section class="card full">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0" data-i18n="chartTitle">Почасовой прогноз PM2.5</h2>
+      <select id="citySelect"></select>
+    </div>
+    <div style="height:300px;margin-top:10px"><canvas id="chart"></canvas></div>
+    <div class="muted" style="margin-top:6px" data-i18n="chartNote">Серая линия — прогноз атмосферной модели CAMS, бирюзовая — прогноз нашей ML-модели с учётом застоя воздуха, столбцы — риск смога. Пунктир — дневная норма ВОЗ (15 мкг/м³).</div>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="rankTitle">Рейтинг городов на ближайшие 24 часа</h2>
+    <table>
+      <thead><tr><th>#</th><th data-i18n="city">Город</th><th>PM2.5</th><th data-i18n="peak">Пик риска</th><th></th></tr></thead>
+      <tbody id="rank"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2 data-i18n="notifTitle">Уведомления</h2>
+    <div class="muted" data-i18n="notifNote">Сообщим заранее, если в выбранном городе в ближайшие 24 часа риск смога превысит порог. Для уведомлений на телефон есть Telegram-бот (папка bot).</div>
+    <div class="row" style="margin-top:12px">
+      <select id="notifCity"></select>
+      <label class="muted"><span data-i18n="threshold">Порог</span>: <b id="thrVal">60</b></label>
+      <input type="range" id="thr" min="20" max="90" step="5" value="60" style="padding:0">
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="notifBtn" data-i18n="enable">Включить уведомления</button>
+      <button id="testBtn" data-i18n="test">Тест</button>
+      <span class="muted" id="notifStatus"></span>
+    </div>
+    <h2 style="margin-top:20px" data-i18n="reportsTitle">Сообщения жителей</h2>
+    <div class="muted" id="reportsSummary">—</div>
+  </section>
+
+  <section class="card full">
+    <h2 data-i18n="methodTitle">Как это работает</h2>
+    <div class="muted" style="line-height:1.7">
+      1) Каждые 30 минут платформа берёт прогноз загрязнения CAMS (Copernicus) и метеопрогноз для 18 городов через открытый API Open-Meteo, без датчиков и ключей.<br>
+      2) ML-модель (<code>ml/train.py</code>) обучена на истории за несколько лет и уточняет PM2.5 с учётом высоты слоя перемешивания, ветра, температурной инверсии и отопительного сезона. Именно эти факторы делают зимний смог в Алматы и Астане сильнее, чем показывает глобальная модель.<br>
+      3) Индекс риска смога (0–100) объединяет прогноз PM2.5 (60%) и условия застоя воздуха (40%). Порог настраивается, уведомление приходит заранее.<br>
+      4) Жители отмечают на карте дым от печей, ТЭЦ и сжигания мусора. Эти данные можно передавать акимату и использовать для дообучения модели.
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================== Справочники ================== */
+const CITIES = [
+  {id:'almaty',name:'Алматы',lat:43.238,lon:76.889},
+  {id:'astana',name:'Астана',lat:51.169,lon:71.449},
+  {id:'shymkent',name:'Шымкент',lat:42.315,lon:69.587},
+  {id:'karaganda',name:'Караганда',lat:49.806,lon:73.085},
+  {id:'temirtau',name:'Темиртау',lat:50.054,lon:72.965},
+  {id:'oskemen',name:'Усть-Каменогорск',lat:49.948,lon:82.628},
+  {id:'pavlodar',name:'Павлодар',lat:52.287,lon:76.967},
+  {id:'semey',name:'Семей',lat:50.411,lon:80.227},
+  {id:'aktobe',name:'Актобе',lat:50.283,lon:57.167},
+  {id:'atyrau',name:'Атырау',lat:47.094,lon:51.924},
+  {id:'kostanay',name:'Костанай',lat:53.214,lon:63.632},
+  {id:'petropavl',name:'Петропавловск',lat:54.873,lon:69.143},
+  {id:'kyzylorda',name:'Кызылорда',lat:44.853,lon:65.509},
+  {id:'taraz',name:'Тараз',lat:42.900,lon:71.367},
+  {id:'oral',name:'Уральск',lat:51.233,lon:51.367},
+  {id:'aktau',name:'Актау',lat:43.651,lon:51.158},
+  {id:'ekibastuz',name:'Экибастуз',lat:51.729,lon:75.322},
+  {id:'balkhash',name:'Балхаш',lat:46.848,lon:74.995},
+];
+// Шкала US EPA (2024) для PM2.5
+const CATS = [
+  {max:9, ru:'Хорошо', kz:'Жақсы', c:'var(--good)', hex:'#2fbf71'},
+  {max:35.4, ru:'Умеренно', kz:'Орташа', c:'var(--mod)', hex:'#e9c46a'},
+  {max:55.4, ru:'Вредно для чувствительных', kz:'Сезімтал адамдарға зиянды', c:'var(--usg)', hex:'#f4a261'},
+  {max:125.4, ru:'Вредно', kz:'Зиянды', c:'var(--bad)', hex:'#e76f51'},
+  {max:225.4, ru:'Очень вредно', kz:'Өте зиянды', c:'var(--vbad)', hex:'#b5179e'},
+  {max:1e9, ru:'Опасно', kz:'Қауіпті', c:'var(--haz)', hex:'#7b2cbf'},
+];
+const I18N = {
+  kz:{tagline:'Қазақстан қалаларындағы түтін мен ауа сапасының болжамы',refresh:'Жаңарту',mapTitle:'Карта: қазіргі PM2.5',report:'Түтін туралы хабарлау',now:'Қазір',riskNow:'Түтін тәуекелі',wind:'Жел',blh:'Араласу қабаты',inv:'Инверсия',recTitle:'Не істеу керек',daysTitle:'5 күнге түтін тәуекелі',chartTitle:'PM2.5 сағаттық болжамы',chartNote:'Сұр сызық — CAMS моделінің болжамы, көгілдір — біздің ML-модельдің болжамы, бағандар — түтін тәуекелі. Пунктир — ДДҰ тәуліктік нормасы (15 мкг/м³).',rankTitle:'Алдағы 24 сағаттағы қалалар рейтингі',city:'Қала',peak:'Тәуекел шыңы',notifTitle:'Хабарландырулар',notifNote:'Таңдалған қалада алдағы 24 сағатта түтін тәуекелі шектен асса, алдын ала хабарлаймыз. Телефонға хабарландыру үшін Telegram-бот бар (bot папкасы).',threshold:'Шек',enable:'Хабарландыруды қосу',test:'Тест',reportsTitle:'Тұрғындардың хабарламалары',methodTitle:'Бұл қалай жұмыс істейді'},
+  ru:{}
+};
+const RISK_LEVELS = [
+  {max:30, ru:'Низкий', kz:'Төмен', hex:'#2fbf71'},
+  {max:55, ru:'Умеренный', kz:'Орташа', hex:'#e9c46a'},
+  {max:75, ru:'Высокий', kz:'Жоғары', hex:'#f4a261'},
+  {max:101, ru:'Очень высокий', kz:'Өте жоғары', hex:'#e76f51'},
+];
+const WEEKDAYS = {ru:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'], kz:['Жс','Дс','Сс','Ср','Бс','Жм','Сн']};
+
+/* ================== Состояние ================== */
+const store = {
+  get(k,d){ try{ const v=localStorage.getItem('taza_'+k); return v==null?d:JSON.parse(v);}catch(e){return d;} },
+  set(k,v){ try{ localStorage.setItem('taza_'+k,JSON.stringify(v)); }catch(e){} }
+};
+const state = {
+  data:{}, selected: store.get('city','almaty'), lang: store.get('lang','ru'),
+  demo:false, reportMode:false, reports: store.get('reports',[]),
+  notif: store.get('notif',{enabled:false,city:'almaty',thr:60,last:''}),
+};
+let map, markers={}, chart, reportLayer;
+
+/* ================== Утилиты ================== */
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const cat=pm=>CATS.find(c=>pm<=c.max);
+const riskLevel=r=>RISK_LEVELS.find(l=>r<l.max);
+const L_=o=>o[state.lang]||o.ru;
+const fmt=(x,d=0)=>x==null||isNaN(x)?'—':Number(x).toFixed(d);
+function toast(html,ms=6000){const t=document.getElementById('toast');t.innerHTML=html;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms);}
+function localNowKey(offsetSec){ return new Date(Date.now()+offsetSec*1000).toISOString().slice(0,13)+':00'; }
+
+/* ================== Загрузка данных ================== */
+async function fetchJSON(url){
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),60000);
+  try{ const r=await fetch(url,{signal:ctl.signal}); if(!r.ok) throw new Error(r.status); return await r.json(); }
+  finally{ clearTimeout(timer); }
+}
+
+async function loadData(){
+  const lats=CITIES.map(c=>c.lat).join(','), lons=CITIES.map(c=>c.lon).join(',');
+  const aqUrl=`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats}&longitude=${lons}`+
+    `&hourly=pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide&timezone=auto&forecast_days=5`;
+  const wxUrl=`https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}`+
+    `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,boundary_layer_height,temperature_850hPa`+
+    `&wind_speed_unit=ms&timezone=auto&forecast_days=5`;
+  document.getElementById('updated').textContent='загрузка данных…';
+  let stamp=null;
+  try{
+    let [aq,wx]=await Promise.all([fetchJSON(aqUrl),fetchJSON(wxUrl)]);
+    if(!Array.isArray(aq)) aq=[aq]; if(!Array.isArray(wx)) wx=[wx];
+    CITIES.forEach((c,i)=>{ state.data[c.id]=mergeCity(aq[i],wx[i]); });
+    store.set('raw',{at:Date.now(),aq,wx});
+    state.demo=false; hideBanner();
+  }catch(e){
+    console.warn('API недоступен',e);
+    const raw=store.get('raw',null);
+    if(raw&&Date.now()-raw.at<3*24*3600e3){
+      CITIES.forEach((c,i)=>{ state.data[c.id]=mergeCity(raw.aq[i],raw.wx[i]); });
+      state.demo=false; stamp=raw.at;
+      showBanner('Нет связи с сервером данных: показан последний сохранённый прогноз от '+new Date(raw.at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'.');
+    }else{
+      CITIES.forEach(c=>state.data[c.id]=demoCity(c));
+      state.demo=true;
+      showBanner('Нет связи с сервером данных: показаны демонстрационные данные. Проверьте интернет и нажмите «Обновить».');
+    }
+  }
+  CITIES.forEach(c=>enrich(state.data[c.id]));
+  document.getElementById('updated').textContent=(state.demo?'демо · ':'')+(stamp?'сохранено ':'обновлено ')+new Date(stamp||Date.now()).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+}
+
+function mergeCity(aq,wx){
+  const wIdx={}; wx.hourly.time.forEach((t,i)=>wIdx[t]=i);
+  const H=aq.hourly, W=wx.hourly;
+  const hours=H.time.map((t,i)=>{
+    const j=wIdx[t];
+    return { t, pm25:H.pm2_5[i], pm10:H.pm10[i], no2:H.nitrogen_dioxide[i], so2:H.sulphur_dioxide[i], co:H.carbon_monoxide[i],
+      temp:j!=null?W.temperature_2m[j]:null, rh:j!=null?W.relative_humidity_2m[j]:null,
+      wind:j!=null?W.wind_speed_10m[j]:null, blh:j!=null?W.boundary_layer_height[j]:null,
+      t850:j!=null?W.temperature_850hPa[j]:null };
+  });
+  return {hours, offset:aq.utc_offset_seconds||0};
+}
+
+// Демо-данные: правдоподобный суточный цикл зимнего смога (на случай отсутствия интернета на защите)
+function demoCity(c){
+  const base={almaty:42,astana:30,temirtau:40,karaganda:34,oskemen:36,pavlodar:30,semey:32,ekibastuz:35,shymkent:30}[c.id]||18;
+  const offset=5*3600, start=new Date(Date.now()+offset*1000); start.setUTCHours(0,0,0,0);
+  const hours=[]; let seed=c.lat*1000;
+  const rnd=()=>{seed=(seed*9301+49297)%233280;return seed/233280;};
+  for(let i=0;i<120;i++){
+    const d=new Date(start.getTime()+i*3600e3), h=d.getUTCHours(), day=Math.floor(i/24);
+    const night=(h>=19||h<=9)?1:0, front=(day===2)?0.45:1; // на 3-й день проходит фронт и очищает воздух
+    const blh=night?120+rnd()*150:500+rnd()*700, wind=(night?0.8:2.2)*(front<1?3:1)+rnd();
+    const pm=base*front*(night?1.5:0.7)*(0.85+rnd()*0.3)*(h===21||h===8?1.3:1);
+    hours.push({t:d.toISOString().slice(0,13)+':00',pm25:pm,pm10:pm*1.4,no2:20+rnd()*30,so2:5+rnd()*15,co:400+rnd()*300,
+      temp:-12+(night?-4:3)+rnd()*2, rh:70+rnd()*15, wind, blh, t850:-12+(night?1:-6)});
+  }
+  return {hours, offset};
+}
+
+/* ================== ML-модель и индекс риска ================== */
+function isHeating(t){ const m=+t.slice(5,7), d=+t.slice(8,10); return (m>=11||m<=3||(m===10&&d>=15)||(m===4&&d<=15))?1:0; }
+function featureVector(h){
+  const hour=+h.t.slice(11,13);
+  const blh=h.blh!=null?h.blh:(hour>=19||hour<=8?200:700);
+  return {
+    log_cams: Math.log1p(Math.max(h.pm25||0,0)),
+    log_blh: Math.log(Math.max(blh,20)),
+    wind: h.wind!=null?h.wind:2,
+    temp: h.temp!=null?h.temp:0,
+    rh: h.rh!=null?h.rh:60,
+    inversion: (h.t850!=null&&h.temp!=null)?(h.t850-h.temp):-6,
+    hour_sin: Math.sin(2*Math.PI*hour/24),
+    hour_cos: Math.cos(2*Math.PI*hour/24),
+    heating: isHeating(h.t),
+  };
+}
+function mlPredict(h){
+  const M=window.TAZA_MODEL; const f=featureVector(h);
+  if(!M) return h.pm25;
+  let y=M.intercept;
+  M.features.forEach((name,i)=>{ y+=M.coef[i]*((f[name]-M.mean[i])/M.std[i]); });
+  let pm=Math.max(0,Math.expm1(y));
+  // Если модель обучена без CAMS (только по метео), смешиваем с CAMS
+  if(!M.features.includes('log_cams') && h.pm25!=null) pm=M.blend*pm+(1-M.blend)*h.pm25;
+  return pm;
+}
+function stagnation(h){
+  const f=featureVector(h), blh=Math.exp(f.log_blh);
+  const sBlh=clamp((800-blh)/700), sWind=clamp((3-f.wind)/3), sInv=clamp((f.inversion+8)/8);
+  return 0.35*sBlh+0.25*sWind+0.25*sInv+0.15*f.heating;
+}
+function riskScore(pm,h){ return Math.round(100*(0.6*clamp(pm/75)+0.4*stagnation(h))); }
+
+function enrich(city){
+  city.hours.forEach(h=>{ h.ml=mlPredict(h); h.risk=riskScore(h.ml,h); });
+  const key=localNowKey(city.offset);
+  let idx=city.hours.findIndex(h=>h.t===key); if(idx<0) idx=0;
+  city.nowIdx=idx; city.now=city.hours[idx];
+  const next=city.hours.slice(idx,idx+24);
+  city.next24={ peak:Math.max(...next.map(h=>h.risk)), peakH:next.reduce((a,b)=>b.risk>a.risk?b:a,next[0]),
+    meanPm:next.reduce((s,h)=>s+h.ml,0)/next.length };
+  const days={}; city.hours.forEach(h=>{ const d=h.t.slice(0,10); (days[d]=days[d]||[]).push(h); });
+  city.days=Object.entries(days).slice(0,5).map(([d,hs])=>({
+    date:d, maxRisk:Math.max(...hs.map(h=>h.risk)), meanPm:hs.reduce((s,h)=>s+h.ml,0)/hs.length,
+    inv:hs.some(h=>featureVector(h).inversion>-2), calm:hs.filter(h=>(h.wind??3)<1.5).length }));
+}
+
+/* ================== Отрисовка ================== */
+function initMap(){
+  map=L.map('map',{zoomControl:true}).setView([48.2,67.5],5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:18,className:'dark-tiles'}).addTo(map);
+  reportLayer=L.layerGroup().addTo(map);
+  map.fitBounds(L.latLngBounds(CITIES.map(c=>[c.lat,c.lon])),{padding:[25,25]});
+  map.on('click',onMapClick);
+  document.getElementById('legend').innerHTML=CATS.map(c=>`<span style="background:${c.hex}">${L_(c)}</span>`).join('');
+}
+function renderMap(){
+  CITIES.forEach(c=>{
+    const d=state.data[c.id]; const pm=d.now.ml; const k=cat(pm);
+    const html=`<b>${c.name}</b><br>PM2.5: ${fmt(pm)} мкг/м³<br>${L_(k)}<br>Риск смога: ${d.now.risk}/100`;
+    if(!markers[c.id]){
+      markers[c.id]=L.circleMarker([c.lat,c.lon],{radius:11,weight:2,color:'#0f1419',fillOpacity:.9})
+        .addTo(map).on('click',e=>{ if(state.reportMode) return; selectCity(c.id); });
+    }
+    markers[c.id].setStyle({fillColor:k.hex, radius:8+Math.min(pm,150)/10}).bindTooltip(html);
+  });
+  renderReports();
+}
+function renderNow(){
+  const c=CITIES.find(x=>x.id===state.selected), d=state.data[c.id], h=d.now, k=cat(h.ml);
+  document.getElementById('cityName').textContent=c.name;
+  document.getElementById('nowPm').textContent=fmt(h.ml);
+  document.getElementById('nowPm').style.color=k.hex;
+  const pill=document.getElementById('nowCat'); pill.textContent=L_(k); pill.style.background=k.hex;
+  document.getElementById('nowRisk').textContent=h.risk;
+  document.getElementById('nowWho').textContent=`Норма ВОЗ ×${fmt(h.ml/15,1)} · CAMS: ${fmt(h.pm25)}`;
+  const f=featureVector(h);
+  document.getElementById('mWind').textContent=fmt(f.wind,1)+' м/с';
+  document.getElementById('mBlh').textContent=fmt(Math.exp(f.log_blh))+' м';
+  document.getElementById('mInv').textContent=f.inversion>-2?(state.lang==='kz'?'Иә':'Да')+` (${fmt(f.inversion,1)}°)`:(state.lang==='kz'?'Жоқ':'Нет');
+  document.getElementById('mGas').textContent=`${fmt(h.no2)} / ${fmt(h.so2)}`;
+  document.getElementById('recs').innerHTML=recommendations(h.ml,d.next24.peak).map(r=>`<li>${r}</li>`).join('');
+  document.getElementById('citySelect').value=c.id;
+}
+function recommendations(pm,peak){
+  const kz=state.lang==='kz', r=[];
+  if(pm<=12&&peak<40) r.push(kz?'Ауа таза — серуендеуге және спортқа жақсы уақыт.':'Воздух чистый: хорошее время для прогулок и спорта на улице.');
+  if(pm>12) r.push(kz?'Сезімтал адамдар (балалар, қарттар, астматиктер) далада аз болсын.':'Чувствительным группам (дети, пожилые, астматики) сократить время на улице.');
+  if(pm>35) r.push(kz?'Терезелерді жабыңыз, ауа тазартқышты қосыңыз.':'Закройте окна, включите очиститель воздуха, если он есть.');
+  if(pm>35) r.push(kz?'Далада спортпен шұғылданбаңыз.':'Перенесите тренировки на улице в помещение.');
+  if(pm>55) r.push(kz?'Далаға шықсаңыз, N95/FFP2 бетперде киіңіз.':'На улице используйте респиратор N95/FFP2 (медицинская маска не защищает от PM2.5).');
+  if(peak>=60) r.push(kz?'Алдағы 24 сағатта түтін күтіледі — желдетуді таңертеңгі уақытқа жоспарлаңыз.':'В ближайшие 24 часа ожидается смог: проветривайте днём, когда слой перемешивания выше, а не вечером.');
+  return r;
+}
+function renderDays(){
+  const d=state.data[state.selected], wd=WEEKDAYS[state.lang]||WEEKDAYS.ru;
+  document.getElementById('days').innerHTML=d.days.map(x=>{
+    const lv=riskLevel(x.maxRisk), dt=new Date(x.date+'T12:00:00Z');
+    const notes=[]; if(x.inv) notes.push(state.lang==='kz'?'инверсия':'инверсия'); if(x.calm>=6) notes.push(state.lang==='kz'?'желсіз':'штиль');
+    return `<div class="day" style="border-top-color:${lv.hex}">
+      <div class="d">${wd[dt.getUTCDay()]}, ${x.date.slice(8,10)}.${x.date.slice(5,7)}</div>
+      <div class="r" style="color:${lv.hex}">${x.maxRisk}</div>
+      <div><span class="pill" style="background:${lv.hex}">${L_(lv)}</span></div>
+      <div class="n">PM2.5 ~${fmt(x.meanPm)}<br>${notes.join(', ')}</div></div>`;
+  }).join('');
+}
+function renderChart(){
+  const d=state.data[state.selected], hs=d.hours.slice(d.nowIdx, d.nowIdx+96), wd=WEEKDAYS[state.lang]||WEEKDAYS.ru;
+  const labels=hs.map(h=>{ const dt=new Date(h.t+':00Z'); return wd[dt.getUTCDay()]+' '+h.t.slice(11,16); });
+  const data={labels,datasets:[
+    {type:'bar',label:state.lang==='kz'?'Түтін тәуекелі':'Риск смога',data:hs.map(h=>h.risk),yAxisID:'y2',backgroundColor:hs.map(h=>riskLevel(h.risk).hex+'55'),order:3},
+    {type:'line',label:'CAMS',data:hs.map(h=>h.pm25),borderColor:'#8b98a5',borderWidth:1.5,pointRadius:0,tension:.3,order:2},
+    {type:'line',label:state.lang==='kz'?'ML-болжам':'ML-прогноз',data:hs.map(h=>h.ml),borderColor:'#2ec4b6',borderWidth:2.5,pointRadius:0,tension:.3,order:1},
+    {type:'line',label:state.lang==='kz'?'ДДҰ 15':'ВОЗ 15',data:hs.map(()=>15),borderColor:'#e9c46a',borderDash:[6,4],borderWidth:1,pointRadius:0,order:0},
+  ]};
+  const opts={responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{color:'#c9d4de'}}},
+    scales:{x:{ticks:{color:'#8b98a5',maxTicksLimit:16},grid:{color:'#1f2a35'}},
+      y:{title:{display:true,text:'PM2.5, мкг/м³',color:'#8b98a5'},ticks:{color:'#8b98a5'},grid:{color:'#1f2a35'},beginAtZero:true},
+      y2:{position:'right',min:0,max:100,title:{display:true,text:'Риск',color:'#8b98a5'},ticks:{color:'#8b98a5'},grid:{display:false}}}};
+  if(chart){ chart.data=data; chart.update(); } else chart=new Chart(document.getElementById('chart'),{data,options:opts});
+}
+function renderRank(){
+  const rows=CITIES.map(c=>({c,d:state.data[c.id]})).sort((a,b)=>b.d.next24.peak-a.d.next24.peak);
+  document.getElementById('rank').innerHTML=rows.map((r,i)=>{
+    const lv=riskLevel(r.d.next24.peak);
+    return `<tr class="click" data-id="${r.c.id}"><td>${i+1}</td><td>${r.c.name}</td><td>${fmt(r.d.next24.meanPm)}</td>
+      <td><b style="color:${lv.hex}">${r.d.next24.peak}</b> <span class="muted">${r.d.next24.peakH.t.slice(11,16)}</span></td>
+      <td><div class="bar"><i style="width:${r.d.next24.peak}%;background:${lv.hex}"></i></div></td></tr>`;
+  }).join('');
+  document.querySelectorAll('#rank tr').forEach(tr=>tr.onclick=()=>selectCity(tr.dataset.id));
+}
+function renderAll(){ renderMap(); renderNow(); renderDays(); renderChart(); renderRank(); renderReportsSummary(); }
+function selectCity(id){ state.selected=id; store.set('city',id); renderNow(); renderDays(); renderChart();
+  const c=CITIES.find(x=>x.id===id); map.flyTo([c.lat,c.lon],Math.max(map.getZoom(),6),{duration:.6}); }
+
+/* ================== Сообщения жителей ================== */
+const REPORT_TYPES=['Дым из печей в частном секторе','Выбросы ТЭЦ / завода','Сжигание мусора или листвы','Сильный запах гари','Выхлопы транспорта'];
+function onMapClick(e){
+  if(!state.reportMode) return;
+  const id='r'+Date.now();
+  const html=`<b>Новое сообщение</b><select id="rt_${id}">${REPORT_TYPES.map(t=>`<option>${t}</option>`).join('')}</select>
+    <input id="rc_${id}" placeholder="Комментарий (необязательно)"><button class="primary" id="rs_${id}" style="width:100%">Отправить</button>`;
+  const p=L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
+  setTimeout(()=>{ const b=document.getElementById('rs_'+id); if(b) b.onclick=()=>{
+    state.reports.push({lat:e.latlng.lat,lon:e.latlng.lng,type:document.getElementById('rt_'+id).value,
+      comment:document.getElementById('rc_'+id).value.slice(0,200),time:new Date().toISOString()});
+    store.set('reports',state.reports); map.closePopup(p); toggleReport(false); renderReports(); renderReportsSummary();
+    toast('Спасибо! Сообщение отмечено на карте.'); }; },50);
+}
+function toggleReport(on){ state.reportMode=on;
+  document.getElementById('reportHint').textContent=on?'Кликните на карте, где вы видите дым':'';
+  document.getElementById('reportBtn').classList.toggle('primary',on); }
+function renderReports(){ reportLayer.clearLayers();
+  state.reports.forEach(r=>L.marker([r.lat,r.lon],{icon:L.divIcon({html:'💨',className:'',iconSize:[20,20]})})
+    .bindTooltip(`${r.type}<br>${new Date(r.time).toLocaleString('ru-RU')}${r.comment?'<br>'+r.comment.replace(/</g,'&lt;'):''}`).addTo(reportLayer)); }
+function renderReportsSummary(){
+  const n=state.reports.length, el=document.getElementById('reportsSummary');
+  if(!n){ el.textContent='Пока нет сообщений. Нажмите «Сообщить о дыме» и кликните на карте.'; return; }
+  const by={}; state.reports.forEach(r=>by[r.type]=(by[r.type]||0)+1);
+  el.innerHTML=`Всего: <b>${n}</b><br>`+Object.entries(by).map(([k,v])=>`${k}: ${v}`).join('<br>')+
+    `<br><button id="expBtn" style="margin-top:8px">Скачать CSV для акимата</button>`;
+  document.getElementById('expBtn').onclick=exportReports;
+}
+function exportReports(){
+  const csv='lat,lon,type,comment,time\n'+state.reports.map(r=>[r.lat.toFixed(5),r.lon.toFixed(5),r.type,(r.comment||'').replace(/[",\n]/g,' '),r.time].join(',')).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'})); a.download='taza_aua_reports.csv'; a.click();
+}
+
+/* ================== Уведомления ================== */
+function notify(title,body){
+  if('Notification' in window && Notification.permission==='granted'){ try{ new Notification(title,{body}); return; }catch(e){} }
+  toast(`<b>${title}</b><br>${body}`,10000);
+}
+function checkAlerts(force){
+  const n=state.notif; if(!n.enabled&&!force) return;
+  const d=state.data[n.city]; if(!d) return; const c=CITIES.find(x=>x.id===n.city);
+  const hit=d.hours.slice(d.nowIdx,d.nowIdx+24).find(h=>h.risk>=n.thr);
+  if(!hit){ if(force) notify('Taza Aua · '+c.name,`В ближайшие 24 часа риск смога ниже ${n.thr}. Можно дышать спокойно.`); return; }
+  const key=n.city+hit.t.slice(0,10)+n.thr;
+  if(!force&&n.last===key) return;
+  n.last=key; store.set('notif',n);
+  notify('Taza Aua · смог: '+c.name, `${hit.t.slice(8,10)}.${hit.t.slice(5,7)} в ${hit.t.slice(11,16)} риск смога ${hit.risk}/100, PM2.5 около ${fmt(hit.ml)} мкг/м³. Закройте окна заранее.`);
+}
+function initNotif(){
+  const n=state.notif, sel=document.getElementById('notifCity'), thr=document.getElementById('thr');
+  sel.innerHTML=CITIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join(''); sel.value=n.city;
+  thr.value=n.thr; document.getElementById('thrVal').textContent=n.thr;
+  sel.onchange=()=>{n.city=sel.value;store.set('notif',n);};
+  thr.oninput=()=>{n.thr=+thr.value;document.getElementById('thrVal').textContent=n.thr;store.set('notif',n);};
+  const upd=()=>{ document.getElementById('notifBtn').textContent=n.enabled?'Выключить':'Включить уведомления';
+    document.getElementById('notifStatus').textContent=n.enabled?'✓ включены (страница должна быть открыта)':''; };
+  document.getElementById('notifBtn').onclick=async()=>{
+    n.enabled=!n.enabled;
+    if(n.enabled&&'Notification' in window&&Notification.permission==='default'){ try{ await Notification.requestPermission(); }catch(e){} }
+    store.set('notif',n); upd(); if(n.enabled) checkAlerts(false);
+  };
+  document.getElementById('testBtn').onclick=()=>checkAlerts(true);
+  upd();
+}
+
+/* ================== Язык ================== */
+function applyLang(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ if(!el.dataset.ru) el.dataset.ru=el.textContent;
+    el.textContent=state.lang==='kz'&&I18N.kz[el.dataset.i18n]?I18N.kz[el.dataset.i18n]:el.dataset.ru; });
+  document.getElementById('langBtn').textContent=state.lang==='kz'?'РУС':'ҚАЗ';
+  document.documentElement.lang=state.lang==='kz'?'kk':'ru';
+  document.getElementById('legend').innerHTML=CATS.map(c=>`<span style="background:${c.hex}">${L_(c)}</span>`).join('');
+}
+
+/* ================== Запуск ================== */
+async function refresh(){ document.getElementById('refreshBtn').disabled=true;
+  await loadData(); renderAll(); checkAlerts(false); document.getElementById('refreshBtn').disabled=false; }
+function showBanner(t){const b=document.getElementById('banner');b.textContent=t;b.style.display='block';}
+function hideBanner(){document.getElementById('banner').style.display='none';}
+
+(async function main(){
+  if(!CITIES.find(c=>c.id===state.selected)) state.selected='almaty';
+  const sel=document.getElementById('citySelect');
+  sel.innerHTML=CITIES.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  sel.onchange=()=>selectCity(sel.value);
+  const M=window.TAZA_MODEL;
+  document.getElementById('modelTag').textContent=M?(M.trained?`ML: обучена · MAE ${fmt(M.mae,1)}`:'ML: базовая модель'):'ML: нет model.js';
+  document.getElementById('refreshBtn').onclick=refresh;
+  document.getElementById('langBtn').onclick=()=>{ state.lang=state.lang==='kz'?'ru':'kz'; store.set('lang',state.lang); applyLang(); renderAll(); };
+  document.getElementById('reportBtn').onclick=()=>toggleReport(!state.reportMode);
+  initMap(); initNotif(); applyLang();
+  await refresh();
+  setInterval(refresh,30*60*1000);
+})();
+</script>
+</body>
+</html>
